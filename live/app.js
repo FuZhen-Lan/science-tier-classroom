@@ -438,7 +438,7 @@ let E = { q: '', c: '', kit: false, ku: 'demo', kg: 'e', id: null, on: 0 };
 const kk = () => E.ku + ':' + E.kg;
 function vEquip(teacher) {
   if (!unit(E.ku)) E.ku = 'demo';
-  return head('實驗器材查詢區', '點一下器材，看看每個部位叫什麼、怎麼安全使用。') + (teacher ? `<section class="assign"><label class="tick"><input type="checkbox" id="kiton" data-kiton ${E.kit ? 'checked' : ''}> 編輯實驗材料清單</label>${E.kit ? `<div class="row"><label>單元<select id="ku" data-ku>${S.units.map(u => `<option value="${u.id}" ${E.ku === u.id ? 'selected' : ''}>${u.sem === 'demo' ? '示範區' : SEM[u.sem]}　${esc(uName(u))}</option>`).join('')}</select></label><label>分層任務<select id="kg" data-kg><option value="e" ${E.kg === 'e' ? 'selected' : ''}>探索組</option><option value="d" ${E.kg === 'd' ? 'selected' : ''}>解密組</option></select></label><label class="grow">其他材料（自行填寫）<input id="kx" data-kx value="${esc(S.kitx[kk()])}" placeholder="例如：水盆、剪刀" maxlength="80"></label></div><p>勾選下方器材，立刻加入清單；已選 <b id="kn">${(S.kits[kk()] || []).length}</b> 項。</p>` : ''}</section>` : '') +
+  return head('實驗器材查詢區', '點一下器材就能動手操作，也可以認識每個部位和安全提醒。') + (teacher ? `<section class="assign"><label class="tick"><input type="checkbox" id="kiton" data-kiton ${E.kit ? 'checked' : ''}> 編輯實驗材料清單</label>${E.kit ? `<div class="row"><label>單元<select id="ku" data-ku>${S.units.map(u => `<option value="${u.id}" ${E.ku === u.id ? 'selected' : ''}>${u.sem === 'demo' ? '示範區' : SEM[u.sem]}　${esc(uName(u))}</option>`).join('')}</select></label><label>分層任務<select id="kg" data-kg><option value="e" ${E.kg === 'e' ? 'selected' : ''}>探索組</option><option value="d" ${E.kg === 'd' ? 'selected' : ''}>解密組</option></select></label><label class="grow">其他材料（自行填寫）<input id="kx" data-kx value="${esc(S.kitx[kk()])}" placeholder="例如：水盆、剪刀" maxlength="80"></label></div><p>勾選下方器材，立刻加入清單；已選 <b id="kn">${(S.kits[kk()] || []).length}</b> 項。</p>` : ''}</section>` : '') +
     `<div class="find"><label class="grow"><span class="sr">搜尋器材</span><input id="eqq" data-eqq type="search" value="${esc(E.q)}" placeholder="搜尋器材或部位，例如：磁鐵、刻度"></label><div class="chips">${[['', '全部'], ...CATS].map(([c, n]) => `<button data-a="cat" data-c="${c}" aria-pressed="${E.c === c}">${n}</button>`).join('')}</div></div><div id="eqlist">${eqList(teacher)}</div>`;
 }
 function eqList(teacher) {
@@ -447,9 +447,21 @@ function eqList(teacher) {
   const out = CATS.filter(([c]) => !E.c || E.c === c).map(([c, n]) => { const l = EQUIP.filter(x => x.c === c && hit(x)); return l.length ? `<h3>${n}<small>${l.length} 項</small></h3><div class="eqs">${l.map(x => `<div class="eqc ${teacher && E.kit && kit.includes(x.id) ? 'sel' : ''}"><button data-a="eq" data-id="${x.id}">${eqSvg(x)}<b>${x.n}</b></button>${teacher && E.kit ? `<label><input type="checkbox" id="k-${x.id}" data-kit="${x.id}" ${kit.includes(x.id) ? 'checked' : ''}> 加入清單</label>` : ''}</div>`).join('')}</div>` : '' }).join('');
   return out || `<p class="empty">找不到「${esc(E.q)}」。換一個詞試試，例如：燒杯、磁鐵、觀察。</p>`;
 }
+/* 立體操作：第一次打開器材時才下載 three.bundle.js 和 lab3d.js */
+let lab3d;
+const need3d = () => lab3d ||= ['three.bundle.js', 'lab3d.js'].reduce((p, u) => p.then(() => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => { s.remove(); no(Error(u)) }; document.head.append(s) })), Promise.resolve()).catch(e => { lab3d = null; throw e });
+const end3d = () => { if (typeof Lab3D !== 'undefined') Lab3D.close() };
+dlg.addEventListener('close', end3d);
+function labOpen(q, tabs) {
+  modal(`<h2>${q.n}</h2>${tabs}<div id="lab3"><p class="empty">正在準備立體器材…</p></div><p class="safe all"><b>使用${q.n}時</b>${q.safe}</p>`, 'lab');
+  const host = $('#lab3'), fail = t => { if (host.isConnected) host.innerHTML = `<p class="empty">${t}</p>` };
+  need3d().then(() => { if (!host.isConnected || !dlg.open) return; if (!Lab3D.ok()) return fail('這台裝置不支援立體畫面，請按「認識構造」。'); Lab3D.open(host, q.id) }).catch(e => { console.error(e); end3d(); fail('立體器材沒有載入成功。請檢查網路，再打開一次。') });
+}
 function eqOpen() {
-  const q = EQUIP.find(x => x.id === E.id), p = q.parts[E.on];
-  const h = `<div class="eqd"><div class="eqpic">${eqSvg(q, true, E.on)}<p>點圖上的號碼或部位</p></div><div><h2>${q.n}</h2><p>${q.use}</p>
+  const q = EQUIP.find(x => x.id === E.id), p = q.parts[E.on]; end3d();
+  const tabs = `<div class="tabs3" role="group" aria-label="查看方式"><button data-a="eqm" data-m="1" aria-pressed="${!!E.lab}">動手操作</button><button data-a="eqm" data-m="" aria-pressed="${!E.lab}">認識構造</button></div>`;
+  if (E.lab) return labOpen(q, tabs);
+  const h = `${tabs}<div class="eqd"><div class="eqpic">${eqSvg(q, true, E.on)}<p>點圖上的號碼或部位</p></div><div><h2>${q.n}</h2><p>${q.use}</p>
   <div class="parts" role="group" aria-label="構造部位">${q.parts.map((x, i) => `<button data-a="part" data-i="${i}" aria-pressed="${i === E.on}"><i>${i + 1}</i>${x[0]}</button>`).join('')}</div>
   <div class="pinfo" aria-live="polite"><h3>${p[0]}</h3><p><b>功能</b>${p[1]}</p><p class="safe"><b>安全</b>${p[2]}</p></div><p class="safe all"><b>使用${q.n}時</b>${q.safe}</p></div></div>`;
   const y = dlg.scrollTop, open = dlg.open; modal(h, 'wide'); if (open) dlg.scrollTop = y;
@@ -557,7 +569,7 @@ const A = {
   role: d => { const { p } = ctx(); p.roles = p.roles.includes(d.r) ? p.roles.filter(x => x !== d.r) : [...p.roles, d.r]; if (!sess.t) save(); render() },
   /* 器材 */
   cat: d => { E.c = d.c; $$('.find .chips button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === E.c)); $('#eqlist').innerHTML = eqList(!!sess.t) },
-  eq: d => { E.id = d.id; E.on = 0; eqOpen() }, part: d => { E.on = +d.i; eqOpen(); dlg.querySelector(`.parts [data-i="${E.on}"]`)?.focus({ preventScroll: true }) },
+  eq: d => { E.id = d.id; E.on = 0; E.lab = true; eqOpen() }, eqm: d => { E.lab = !!d.m; eqOpen(); dlg.querySelector(`.tabs3 [data-m="${d.m}"]`)?.focus({ preventScroll: true }) }, part: d => { E.on = +d.i; eqOpen(); dlg.querySelector(`.parts [data-i="${E.on}"]`)?.focus({ preventScroll: true }) },
   /* 教師 */
   cls: d => { ui.cls = d.c; if (LV) LV.watch(d.c); keep(); render() }, sem: d => { ui.sem = d.k; if (sess.view.startsWith('u:')) sess.view = 'units'; keep(); render() },
   open: async () => {
