@@ -452,15 +452,17 @@ let lab3d;
 const need3d = () => lab3d ||= ['three.bundle.js', 'lab3d.js'].reduce((p, u) => p.then(() => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => { s.remove(); no(Error(u)) }; document.head.append(s) })), Promise.resolve()).catch(e => { lab3d = null; throw e });
 const end3d = () => { if (typeof Lab3D !== 'undefined') Lab3D.close() };
 dlg.addEventListener('close', end3d);
+/* 認識構造：同一個立體模型拉線標示；裝置不支援或下載失敗時，改用平面圖 */
+let flat = false;
 function labOpen(q, tabs) {
-  modal(`<h2>${q.n}</h2>${tabs}<div id="lab3"><p class="empty">正在準備立體器材…</p></div><p class="safe all"><b>使用${q.n}時</b>${q.safe}</p>`, 'lab');
-  const host = $('#lab3'), fail = t => { if (host.isConnected) host.innerHTML = `<p class="empty">${t}</p>` };
-  need3d().then(() => { if (!host.isConnected || !dlg.open) return; if (!Lab3D.ok()) return fail('這台裝置不支援立體畫面，請按「認識構造」。'); Lab3D.open(host, q.id) }).catch(e => { console.error(e); end3d(); fail('立體器材沒有載入成功。請檢查網路，再打開一次。') });
+  modal(`<h2>${q.n}</h2>${tabs}${E.lab ? '' : `<p>${q.use}</p>`}<div id="lab3"><p class="empty">正在準備立體器材…</p></div><p class="safe all"><b>使用${q.n}時</b>${q.safe}</p>`, 'lab');
+  const host = $('#lab3'), fail = t => { if (!host.isConnected) return; if (!E.lab) { flat = true; return eqOpen() } host.innerHTML = `<p class="empty">${t}</p>` };
+  need3d().then(() => { if (!host.isConnected || !dlg.open) return; if (!Lab3D.ok()) return fail('這台裝置不支援立體畫面，請按「認識構造」。'); E.lab ? Lab3D.open(host, q.id) : Lab3D.open(host, q.id, true, q) }).catch(e => { console.error(e); end3d(); fail('立體器材沒有載入成功。請檢查網路，再打開一次。') });
 }
 function eqOpen() {
   const q = EQUIP.find(x => x.id === E.id), p = q.parts[E.on]; end3d();
   const tabs = `<div class="tabs3" role="group" aria-label="查看方式"><button data-a="eqm" data-m="1" aria-pressed="${!!E.lab}">動手操作</button><button data-a="eqm" data-m="" aria-pressed="${!E.lab}">認識構造</button></div>`;
-  if (E.lab) return labOpen(q, tabs);
+  if (E.lab || !flat) return labOpen(q, tabs);
   const h = `${tabs}<div class="eqd"><div class="eqpic">${eqSvg(q, true, E.on)}<p>點圖上的號碼或部位</p></div><div><h2>${q.n}</h2><p>${q.use}</p>
   <div class="parts" role="group" aria-label="構造部位">${q.parts.map((x, i) => `<button data-a="part" data-i="${i}" aria-pressed="${i === E.on}"><i>${i + 1}</i>${x[0]}</button>`).join('')}</div>
   <div class="pinfo" aria-live="polite"><h3>${p[0]}</h3><p><b>功能</b>${p[1]}</p><p class="safe"><b>安全</b>${p[2]}</p></div><p class="safe all"><b>使用${q.n}時</b>${q.safe}</p></div></div>`;
@@ -569,7 +571,7 @@ const A = {
   role: d => { const { p } = ctx(); p.roles = p.roles.includes(d.r) ? p.roles.filter(x => x !== d.r) : [...p.roles, d.r]; if (!sess.t) save(); render() },
   /* 器材 */
   cat: d => { E.c = d.c; $$('.find .chips button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === E.c)); $('#eqlist').innerHTML = eqList(!!sess.t) },
-  eq: d => { E.id = d.id; E.on = 0; E.lab = true; eqOpen() }, eqm: d => { E.lab = !!d.m; eqOpen(); dlg.querySelector(`.tabs3 [data-m="${d.m}"]`)?.focus({ preventScroll: true }) }, part: d => { E.on = +d.i; eqOpen(); dlg.querySelector(`.parts [data-i="${E.on}"]`)?.focus({ preventScroll: true }) },
+  eq: d => { E.id = d.id; E.on = 0; E.lab = true; eqOpen() }, eqm: d => { E.lab = !!d.m; flat = false; eqOpen(); dlg.querySelector(`.tabs3 [data-m="${d.m}"]`)?.focus({ preventScroll: true }) }, part: d => { E.on = +d.i; eqOpen(); dlg.querySelector(`.parts [data-i="${E.on}"]`)?.focus({ preventScroll: true }) },
   /* 教師 */
   cls: d => { ui.cls = d.c; if (LV) LV.watch(d.c); keep(); render() }, sem: d => { ui.sem = d.k; if (sess.view.startsWith('u:')) sess.view = 'units'; keep(); render() },
   open: async () => {
